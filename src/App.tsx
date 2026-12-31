@@ -6,6 +6,7 @@ import { PublicHomeView } from './components/PublicHomeView';
 import { PlatformView } from './components/PlatformView';
 import { PublicFooter } from './components/PublicFooter';
 import { InfoModal, type PublicModalType } from './components/InfoModal';
+import { AdSlot } from './components/AdSlot';
 import { AdminLogin } from './components/admin/AdminLogin';
 import { AdminDashboard } from './components/admin/AdminDashboard';
 import { auth, testFirestoreConnection } from './lib/firebase';
@@ -16,12 +17,15 @@ import {
 } from './lib/adminAuth';
 import {
   checkIsRegisteredAdmin,
+  subscribeAdsSettings,
   subscribePublishedVersions,
   subscribeSiteSettings,
 } from './lib/versionsService';
+import { syncAdsWithSettings } from './lib/adLoader';
 import {
   BOOTSTRAP_ADMIN_EMAIL,
   DEFAULT_LOGO_ASSET,
+  type AdsSettings,
   type AppVersion,
   type PublicView,
   type SiteSettings,
@@ -43,6 +47,8 @@ function CineVerseApp() {
   const [loadingWindows, setLoadingWindows] = useState(true);
   const [publicError, setPublicError] = useState<string | null>(null);
   const [settings, setSettings] = useState<SiteSettings | null>(null);
+  const [adsSettings, setAdsSettings] = useState<AdsSettings | null>(null);
+  const [adsSettingsResolved, setAdsSettingsResolved] = useState(false);
 
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
   const [isAuthorizedFirebaseAdmin, setIsAuthorizedFirebaseAdmin] = useState(false);
@@ -130,6 +136,10 @@ function CineVerseApp() {
   // Subscribe to public published Android & Windows releases independently
   useEffect(() => {
     const unsubSettings = subscribeSiteSettings(setSettings);
+    const unsubAds = subscribeAdsSettings((data, resolved) => {
+      setAdsSettings(data);
+      setAdsSettingsResolved(resolved);
+    });
 
     const unsubAndroid = subscribePublishedVersions(
       'android',
@@ -159,10 +169,18 @@ function CineVerseApp() {
 
     return () => {
       unsubSettings();
+      unsubAds();
       unsubAndroid();
       unsubWindows();
     };
   }, []);
+
+  // Wait for Firestore /settings/ads resolution before evaluating ad script loading
+  // so turning OFF Monetag or Master Ads prevents loading on subsequent page loads.
+  useEffect(() => {
+    if (!adsSettingsResolved) return;
+    syncAdsWithSettings(adsSettings, { isAdminRoute: view === 'admin' });
+  }, [adsSettings, adsSettingsResolved, view]);
 
   // Keep the uploaded official CineVerse Movies logo as default globally unless admin sets an https:// override
   const savedLogo = settings?.defaultLogoUrl?.trim();
@@ -223,6 +241,7 @@ function CineVerseApp() {
               isAuthorizedFirebaseAdmin={isAuthorizedFirebaseAdmin}
               defaultLogoUrl={defaultLogoUrl}
               settings={settings}
+              adsSettings={adsSettings}
               onExitToPublic={() => navigate('home')}
               onLoggedOut={handleLoggedOut}
             />
@@ -238,6 +257,13 @@ function CineVerseApp() {
             />
 
             <main className="flex-1">
+              <AdSlot
+                location="header"
+                adsSettings={adsSettings}
+                adsSettingsResolved={adsSettingsResolved}
+                className="max-w-7xl mx-auto px-4 sm:px-6 pt-4"
+              />
+
               {publicError && (
                 <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-5">
                   <div
@@ -249,37 +275,69 @@ function CineVerseApp() {
                 </div>
               )}
 
-              {view === 'home' && (
-                <PublicHomeView
-                  androidVersions={androidVersions}
-                  windowsVersions={windowsVersions}
-                  loading={loadingAndroid || loadingWindows}
-                  defaultLogoUrl={defaultLogoUrl}
-                  settings={settings}
-                  onNavigate={navigate}
-                  onOpenModal={setActiveModal}
-                />
-              )}
+              <div className="relative flex justify-center">
+                <div className="flex-1 min-w-0">
+                  {view === 'home' && (
+                    <PublicHomeView
+                      androidVersions={androidVersions}
+                      windowsVersions={windowsVersions}
+                      loading={loadingAndroid || loadingWindows}
+                      defaultLogoUrl={defaultLogoUrl}
+                      settings={settings}
+                      adsSettings={adsSettings}
+                      adsSettingsResolved={adsSettingsResolved}
+                      onNavigate={navigate}
+                      onOpenModal={setActiveModal}
+                    />
+                  )}
 
-              {view === 'android' && (
-                <PlatformView
-                  platform="android"
-                  versions={androidVersions}
-                  loading={loadingAndroid}
-                  defaultLogoUrl={defaultLogoUrl}
-                  onNavigate={navigate}
-                />
-              )}
+                  {view === 'android' && (
+                    <PlatformView
+                      platform="android"
+                      versions={androidVersions}
+                      loading={loadingAndroid}
+                      defaultLogoUrl={defaultLogoUrl}
+                      adsSettings={adsSettings}
+                      adsSettingsResolved={adsSettingsResolved}
+                      onNavigate={navigate}
+                    />
+                  )}
 
-              {view === 'windows' && (
-                <PlatformView
-                  platform="windows"
-                  versions={windowsVersions}
-                  loading={loadingWindows}
-                  defaultLogoUrl={defaultLogoUrl}
-                  onNavigate={navigate}
+                  {view === 'windows' && (
+                    <PlatformView
+                      platform="windows"
+                      versions={windowsVersions}
+                      loading={loadingWindows}
+                      defaultLogoUrl={defaultLogoUrl}
+                      adsSettings={adsSettings}
+                      adsSettingsResolved={adsSettingsResolved}
+                      onNavigate={navigate}
+                    />
+                  )}
+                </div>
+
+                {/* Desktop sidebar slot (xl+ only, zero footprint when no sidebar ad enabled) */}
+                <AdSlot
+                  location="sidebar"
+                  adsSettings={adsSettings}
+                  adsSettingsResolved={adsSettingsResolved}
+                  className="hidden xl:flex shrink-0 pr-5 pt-10 sticky top-24 self-start"
                 />
-              )}
+              </div>
+
+              <AdSlot
+                location="mobile"
+                adsSettings={adsSettings}
+                adsSettingsResolved={adsSettingsResolved}
+                className="md:hidden px-4 pb-5"
+              />
+
+              <AdSlot
+                location="footer"
+                adsSettings={adsSettings}
+                adsSettingsResolved={adsSettingsResolved}
+                className="max-w-7xl mx-auto px-4 sm:px-6 pb-6"
+              />
             </main>
 
             <PublicFooter

@@ -151,6 +151,63 @@
         "updatedBy"
       ]
     },
+    "AdsSettings": {
+      "title": "AdsSettings",
+      "description": "Owner-controlled dynamic advertising configuration for CineVerse Movies.",
+      "type": "object",
+      "properties": {
+        "masterEnabled": {
+          "type": "boolean"
+        },
+        "monetagEnabled": {
+          "type": "boolean"
+        },
+        "monetagZoneId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20,
+          "pattern": "^[0-9]{1,20}$"
+        },
+        "adsterraEnabled": {
+          "type": "boolean"
+        },
+        "adsterraScriptUrl": {
+          "type": "string",
+          "maxLength": 500,
+          "pattern": "^(|https://[a-zA-Z0-9]([a-zA-Z0-9.-]*[a-zA-Z0-9])?\\.[a-zA-Z]{2,}(:[0-9]{1,5})?([/?#][^\\s]*)?)$"
+        },
+        "adsterra": {
+          "type": "object",
+          "properties": {
+            "smartlinkUrl": {
+              "type": "string",
+              "maxLength": 500
+            },
+            "placements": {
+              "type": "object"
+            }
+          }
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        }
+      },
+      "required": [
+        "masterEnabled",
+        "monetagEnabled",
+        "monetagZoneId",
+        "adsterraEnabled",
+        "adsterraScriptUrl",
+        "updatedAt",
+        "updatedBy"
+      ]
+    },
     "AdminRecord": {
       "title": "AdminRecord",
       "description": "Registry of additional administrators granted write access to CineVerse Movies.",
@@ -187,7 +244,7 @@
     },
     "/settings/{settingId}": {
       "schema": { "$ref": "#/entities/SiteSettings" },
-      "description": "Publicly readable site configuration document (settingId = site)."
+      "description": "Publicly readable site configuration document (settingId = site) and owner-managed ads configuration (settingId = ads)."
     },
     "/admins/{adminUid}": {
       "schema": { "$ref": "#/entities/AdminRecord" },

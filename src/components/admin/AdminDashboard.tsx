@@ -9,6 +9,7 @@ import {
   Link2,
   Loader2,
   LogOut,
+  Megaphone,
   Menu,
   PlusCircle,
   Settings,
@@ -19,6 +20,7 @@ import { AndroidIcon, AppLogo, WindowsIcon } from '../BrandIcons';
 import { VersionForm } from './VersionForm';
 import { VersionTable } from './VersionTable';
 import { AdminSettings } from './AdminSettings';
+import { AdsManagement } from './AdsManagement';
 import { auth, googleProvider } from '../../lib/firebase';
 import {
   checkIsRegisteredAdmin,
@@ -35,6 +37,7 @@ import { logoutAdminSession } from '../../lib/adminAuth';
 import {
   BOOTSTRAP_ADMIN_EMAIL,
   type AdminTab,
+  type AdsSettings,
   type AppVersion,
   type Platform,
   type SiteSettings,
@@ -46,6 +49,7 @@ interface AdminDashboardProps {
   isAuthorizedFirebaseAdmin: boolean;
   defaultLogoUrl: string;
   settings: SiteSettings | null;
+  adsSettings: AdsSettings | null;
   onExitToPublic: () => void;
   onLoggedOut: () => void;
 }
@@ -56,6 +60,7 @@ export function AdminDashboard({
   isAuthorizedFirebaseAdmin,
   defaultLogoUrl,
   settings,
+  adsSettings,
   onExitToPublic,
   onLoggedOut,
 }: AdminDashboardProps) {
@@ -269,6 +274,11 @@ export function AdminDashboard({
       renderIcon: () => <Layers className="w-4 h-4 shrink-0" />,
     },
     {
+      id: 'ads',
+      label: 'Ads Management',
+      renderIcon: () => <Megaphone className="w-4 h-4 shrink-0" />,
+    },
+    {
       id: 'settings',
       label: 'Settings',
       renderIcon: () => <Settings className="w-4 h-4 shrink-0" />,
@@ -281,6 +291,7 @@ export function AdminDashboard({
     windows: 'Windows Management',
     add: editingVersion ? 'Edit Release' : 'Add New Version',
     all: 'Manage All Versions',
+    ads: 'Ads Management',
     settings: 'Settings',
   };
 
@@ -702,6 +713,17 @@ export function AdminDashboard({
               defaultLogoUrl={defaultLogoUrl}
               onEdit={handleOpenEdit}
               onAddNew={handleOpenAdd}
+              onFeedback={showFeedback}
+            />
+          )}
+
+          {activeTab === 'ads' && (
+            <AdsManagement
+              adsSettings={adsSettings}
+              currentEmail={firebaseUser?.email ?? adminDisplayName}
+              isAuthorizedFirebaseAdmin={isAuthorizedFirebaseAdmin}
+              connectingFirebase={connectingFirebase}
+              onConnectFirebase={handleConnectFirebase}
               onFeedback={showFeedback}
             />
           )}

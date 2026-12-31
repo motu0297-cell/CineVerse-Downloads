@@ -1,14 +1,17 @@
 import { ArrowLeft, Download } from 'lucide-react';
 import { AndroidIcon, AppLogo, WindowsIcon } from './BrandIcons';
+import { AdSlot } from './AdSlot';
 import { VersionCard } from './VersionCard';
 import { formatReleaseDate, normalizeVersionDisplay } from '../lib/validation';
-import type { AppVersion, Platform, PublicView } from '../types';
+import type { AdsSettings, AppVersion, Platform, PublicView } from '../types';
 
 interface PlatformViewProps {
   platform: Platform;
   versions: AppVersion[];
   loading: boolean;
   defaultLogoUrl: string;
+  adsSettings: AdsSettings | null;
+  adsSettingsResolved: boolean;
   onNavigate: (view: PublicView) => void;
 }
 
@@ -17,6 +20,8 @@ export function PlatformView({
   versions,
   loading,
   defaultLogoUrl,
+  adsSettings,
+  adsSettingsResolved,
   onNavigate,
 }: PlatformViewProps) {
   const isAndroid = platform === 'android';
@@ -188,6 +193,13 @@ export function PlatformView({
           </div>
         )}
       </section>
+
+      <AdSlot
+        location="details"
+        adsSettings={adsSettings}
+        adsSettingsResolved={adsSettingsResolved}
+        className="mt-6"
+      />
     </div>
   );
 }

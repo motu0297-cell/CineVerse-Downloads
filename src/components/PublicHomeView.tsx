@@ -10,9 +10,16 @@ import {
   Zap,
 } from 'lucide-react';
 import { AndroidIcon, AppLogo, WindowsIcon } from './BrandIcons';
+import { AdSlot } from './AdSlot';
 import { compareVersionsDesc, normalizeVersionDisplay } from '../lib/validation';
 import type { PublicModalType } from './InfoModal';
-import type { AppVersion, Platform, PublicView, SiteSettings } from '../types';
+import type {
+  AdsSettings,
+  AppVersion,
+  Platform,
+  PublicView,
+  SiteSettings,
+} from '../types';
 
 interface PublicHomeViewProps {
   androidVersions: AppVersion[];
@@ -20,6 +27,8 @@ interface PublicHomeViewProps {
   loading: boolean;
   defaultLogoUrl: string;
   settings: SiteSettings | null;
+  adsSettings: AdsSettings | null;
+  adsSettingsResolved: boolean;
   onNavigate: (view: PublicView) => void;
   onOpenModal: (modal: PublicModalType) => void;
 }
@@ -183,6 +192,8 @@ export function PublicHomeView({
   loading,
   defaultLogoUrl,
   settings,
+  adsSettings,
+  adsSettingsResolved,
   onNavigate,
   onOpenModal,
 }: PublicHomeViewProps) {
@@ -363,6 +374,14 @@ export function PublicHomeView({
         </div>
       </section>
 
+      {/* Homepage ad zone (zero footprint when disabled) */}
+      <AdSlot
+        location="homepage"
+        adsSettings={adsSettings}
+        adsSettingsResolved={adsSettingsResolved}
+        className="mb-6"
+      />
+
       {/* Version History Glassmorphism Container — Side-by-side Android & Windows cards */}
       <section id="version-history" className="scroll-mt-24">
         <div className="glass-panel rounded-3xl p-4 sm:p-6 md:p-7">
@@ -411,6 +430,14 @@ export function PublicHomeView({
           </div>
         </div>
       </section>
+
+      {/* Between content sections ad zone (zero footprint when disabled) */}
+      <AdSlot
+        location="between"
+        adsSettings={adsSettings}
+        adsSettingsResolved={adsSettingsResolved}
+        className="mt-6"
+      />
     </div>
   );
 }

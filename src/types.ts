@@ -10,6 +10,7 @@ export type AdminTab =
   | 'windows'
   | 'add'
   | 'all'
+  | 'ads'
   | 'settings';
 
 export interface AppVersion {
@@ -53,6 +54,53 @@ export interface SiteSettings {
   websiteUrl: string;
   watchMoviesUrl: string;
   supportEmail: string;
+  updatedAt: Timestamp | null;
+  updatedBy: string;
+}
+
+export type AdNetworkId = 'monetag' | 'adsterra';
+
+export type AdSlotLocation =
+  | 'header'
+  | 'homepage'
+  | 'between'
+  | 'details'
+  | 'sidebar'
+  | 'mobile'
+  | 'footer';
+
+export type AdsterraPlacementId =
+  | 'popunder'
+  | 'nativeBanner'
+  | 'smartlink'
+  | 'socialBar'
+  | 'banner468x60'
+  | 'banner300x250'
+  | 'banner160x300'
+  | 'banner160x600'
+  | 'banner320x50'
+  | 'banner728x90';
+
+export interface AdsterraPlacementSettings {
+  enabled: boolean;
+  location: AdSlotLocation;
+  desktop: boolean;
+  mobile: boolean;
+  frequencyMinutes: number;
+}
+
+export interface AdsterraConfig {
+  smartlinkUrl: string;
+  placements: Record<AdsterraPlacementId, AdsterraPlacementSettings>;
+}
+
+export interface AdsSettings {
+  masterEnabled: boolean;
+  monetagEnabled: boolean;
+  monetagZoneId: string;
+  adsterraEnabled: boolean;
+  adsterraScriptUrl: string;
+  adsterra?: AdsterraConfig;
   updatedAt: Timestamp | null;
   updatedBy: string;
 }

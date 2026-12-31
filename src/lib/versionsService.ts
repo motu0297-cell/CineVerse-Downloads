@@ -28,8 +28,16 @@ import {
   VERSION_ID_REGEX,
 } from './validation';
 import {
+  ADSTERRA_PLACEMENTS,
+  DEFAULT_ADSTERRA_SMARTLINK_URL,
+} from './adsterraConfig';
+import {
   DEFAULT_LOGO_ASSET,
   type AdminRecord,
+  type AdsSettings,
+  type AdsterraConfig,
+  type AdsterraPlacementId,
+  type AdsterraPlacementSettings,
   type AppVersion,
   type AppVersionInput,
   type Platform,
@@ -46,6 +54,32 @@ export const DEFAULT_SITE_SETTINGS: Omit<SiteSettings, 'updatedAt' | 'updatedBy'
   websiteUrl: '',
   watchMoviesUrl: '',
   supportEmail: '',
+};
+
+export function createDefaultAdsterraConfig(): AdsterraConfig {
+  const placements = {} as Record<AdsterraPlacementId, AdsterraPlacementSettings>;
+  for (const meta of ADSTERRA_PLACEMENTS) {
+    placements[meta.id] = {
+      enabled: false,
+      location: meta.defaultLocation ?? 'homepage',
+      desktop: meta.defaultDesktop,
+      mobile: meta.defaultMobile,
+      frequencyMinutes: 0,
+    };
+  }
+  return {
+    smartlinkUrl: DEFAULT_ADSTERRA_SMARTLINK_URL,
+    placements,
+  };
+}
+
+export const DEFAULT_ADS_SETTINGS: Omit<AdsSettings, 'updatedAt' | 'updatedBy'> = {
+  masterEnabled: true,
+  monetagEnabled: true,
+  monetagZoneId: '329804',
+  adsterraEnabled: false,
+  adsterraScriptUrl: '',
+  adsterra: createDefaultAdsterraConfig(),
 };
 
 function sortVersions(list: AppVersion[]): AppVersion[] {
@@ -368,6 +402,65 @@ export async function saveWatchMoviesUrl(
     watchMoviesUrl: watchMoviesUrl.trim(),
     supportEmail: currentSettings?.supportEmail ?? '',
   });
+}
+
+/**
+ * Subscribe to Ads Management settings (/settings/ads).
+ * Reports both the stored document (or null if unset) and whether initial Firestore resolution completed.
+ */
+export function subscribeAdsSettings(
+  onData: (settings: AdsSettings | null, resolved: boolean) => void
+): Unsubscribe {
+  return onSnapshot(
+    doc(db, 'settings', 'ads'),
+    (snap) => {
+      if (!snap.exists()) {
+        onData(null, true);
+      } else {
+        onData(snap.data() as AdsSettings, true);
+      }
+    },
+    (error) => {
+      console.warn('Could not load ads settings:', error.message);
+      onData(null, true);
+    }
+  );
+}
+
+/**
+ * Save Ads Management settings (/settings/ads). Restricted to the website owner by Firestore rules.
+ */
+export async function saveAdsSettings(
+  input: Omit<AdsSettings, 'updatedAt' | 'updatedBy'>
+): Promise<void> {
+  const uid = auth.currentUser?.uid;
+  if (!uid) {
+    throw new Error(
+      'Connect the authorized website owner Google account at the top of the dashboard to save Ads Management settings.'
+    );
+  }
+  const path = 'settings/ads';
+  const fallbackAdsterra = createDefaultAdsterraConfig();
+  const nextAdsterra: AdsterraConfig = {
+    smartlinkUrl: (input.adsterra?.smartlinkUrl ?? fallbackAdsterra.smartlinkUrl)
+      .trim()
+      .slice(0, LIMITS.urlMax),
+    placements: { ...fallbackAdsterra.placements, ...(input.adsterra?.placements ?? {}) },
+  };
+  try {
+    await setDoc(doc(db, path), {
+      masterEnabled: Boolean(input.masterEnabled),
+      monetagEnabled: Boolean(input.monetagEnabled),
+      monetagZoneId: input.monetagZoneId.trim(),
+      adsterraEnabled: Boolean(input.adsterraEnabled),
+      adsterraScriptUrl: input.adsterraScriptUrl.trim().slice(0, LIMITS.urlMax),
+      adsterra: nextAdsterra,
+      updatedAt: serverTimestamp(),
+      updatedBy: uid,
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
 }
 
 /**

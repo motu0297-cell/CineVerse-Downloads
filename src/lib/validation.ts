@@ -1,4 +1,4 @@
-import type { AppVersionInput, SiteSettings } from '../types';
+import type { AdsSettings, AppVersionInput, SiteSettings } from '../types';
 
 // Exact regex and length constraints synchronized with firebase-blueprint.json & firestore.rules
 export const VERSION_ID_REGEX = /^[a-zA-Z0-9_\-]+$/;
@@ -6,6 +6,7 @@ export const VERSION_NUMBER_REGEX = /^v?[0-9]+(\.[0-9]+){0,3}(-[a-zA-Z0-9.\-]+)?
 export const MEDIAFIRE_URL_REGEX = /^https:\/\/([a-zA-Z0-9-]+\.)*mediafire\.com\/.+$/;
 export const STRICT_HTTPS_URL_REGEX =
   /^https:\/\/[a-zA-Z0-9]([a-zA-Z0-9.-]*[a-zA-Z0-9])?\.[a-zA-Z]{2,}(:[0-9]{1,5})?([/?#][^\s]*)?$/;
+export const MONETAG_ZONE_ID_REGEX = /^[0-9]{1,20}$/;
 
 export const LIMITS = {
   idMax: 128,
@@ -154,6 +155,28 @@ export function validateSettingsInput(
   }
   if (settings.supportEmail.trim().length > LIMITS.emailMax) {
     errors.supportEmail = `Email must be ${LIMITS.emailMax} characters or fewer.`;
+  }
+  return errors;
+}
+
+export function validateAdsSettings(
+  ads: Omit<AdsSettings, 'updatedAt' | 'updatedBy'>
+): Record<string, string> {
+  const errors: Record<string, string> = {};
+  const zoneId = ads.monetagZoneId.trim();
+  if (!MONETAG_ZONE_ID_REGEX.test(zoneId)) {
+    errors.monetagZoneId = 'Zone ID must contain 1 to 20 digits only (e.g., 329804).';
+  }
+  const adsterraUrl = ads.adsterraScriptUrl.trim();
+  if (adsterraUrl && !isStrictHttpsUrl(adsterraUrl)) {
+    errors.adsterraScriptUrl = 'Enter a valid HTTPS script URL or leave blank.';
+  }
+  const smartlink = ads.adsterra?.smartlinkUrl?.trim() ?? '';
+  if (smartlink && !isStrictHttpsUrl(smartlink)) {
+    errors.smartlinkUrl = 'Smartlink must be a valid HTTPS URL.';
+  }
+  if (ads.adsterra?.placements.smartlink.enabled && !smartlink) {
+    errors.smartlinkUrl = 'Enter a valid HTTPS Smartlink URL before enabling Smartlink.';
   }
   return errors;
 }
