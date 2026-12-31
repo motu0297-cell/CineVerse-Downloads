@@ -1,0 +1,214 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isBootstrapAdmin() {
+      return isVerified() && request.auth.token.email == 'motu0297@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrapAdmin() || (isVerified() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidPlatform(p) {
+      return p == 'android' || p == 'windows';
+    }
+
+    function isSafeOptionalUrl(url, maxLen) {
+      return url is string
+        && url.size() <= maxLen
+        && (
+          url == ''
+          || url.matches('^https://.*')
+          || url.matches('^/src/assets/.*')
+          || url.matches('^/assets/aistudio/.*')
+        );
+    }
+
+    function isStrictOptionalHttpsUrl(url, maxLen) {
+      return url is string
+        && url.size() <= maxLen
+        && (
+          url == ''
+          || url.matches('^https://[a-zA-Z0-9]([a-zA-Z0-9.-]*[a-zA-Z0-9])?\\.[a-zA-Z]{2,}(:[0-9]{1,5})?([/?#][^\\s]*)?$')
+        );
+    }
+
+    function isValidMediaFireUrl(url) {
+      return url is string
+        && url.size() >= 12
+        && url.size() <= 500
+        && url.matches('^https://([a-zA-Z0-9-]+\\.)*mediafire\\.com/.+$');
+    }
+
+    function isValidAppVersion(data, platform, versionId) {
+      return data.keys().hasAll([
+          'id', 'platform', 'appName', 'versionNumber', 'downloadUrl',
+          'logoUrl', 'description', 'fileSize', 'releaseNotes',
+          'isLatest', 'isPublished', 'authorId', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'platform', 'appName', 'versionNumber', 'downloadUrl',
+          'logoUrl', 'description', 'fileSize', 'releaseNotes',
+          'isLatest', 'isPublished', 'authorId', 'createdAt', 'updatedAt'
+        ])
+        && data.id is string && data.id == versionId && isValidId(data.id)
+        && data.platform is string && data.platform == platform && isValidPlatform(data.platform)
+        && data.appName is string && data.appName.size() >= 2 && data.appName.size() <= 120
+        && data.versionNumber is string && data.versionNumber.size() >= 1 && data.versionNumber.size() <= 40
+        && data.versionNumber.matches('^v?[0-9]+(\\.[0-9]+){0,3}(-[a-zA-Z0-9.\\-]+)?$')
+        && isValidMediaFireUrl(data.downloadUrl)
+        && isSafeOptionalUrl(data.logoUrl, 500)
+        && data.description is string && data.description.size() >= 1 && data.description.size() <= 2000
+        && data.fileSize is string && data.fileSize.size() <= 40
+        && data.releaseNotes is string && data.releaseNotes.size() <= 2000
+        && data.isLatest is bool
+        && data.isPublished is bool
+        && data.authorId is string && data.authorId.size() >= 1 && data.authorId.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSiteSettings(data) {
+      return data.keys().hasAll([
+          'tagline', 'announcement', 'defaultLogoUrl',
+          'telegramUrl', 'discordUrl', 'youtubeUrl',
+          'websiteUrl', 'watchMoviesUrl', 'supportEmail',
+          'updatedAt', 'updatedBy'
+        ])
+        && data.keys().hasOnly([
+          'tagline', 'announcement', 'defaultLogoUrl',
+          'telegramUrl', 'discordUrl', 'youtubeUrl',
+          'websiteUrl', 'watchMoviesUrl', 'supportEmail',
+          'updatedAt', 'updatedBy'
+        ])
+        && data.tagline is string && data.tagline.size() >= 1 && data.tagline.size() <= 180
+        && data.announcement is string && data.announcement.size() <= 260
+        && isSafeOptionalUrl(data.defaultLogoUrl, 500)
+        && isSafeOptionalUrl(data.telegramUrl, 300)
+        && isSafeOptionalUrl(data.discordUrl, 300)
+        && isSafeOptionalUrl(data.youtubeUrl, 300)
+        && isSafeOptionalUrl(data.websiteUrl, 300)
+        && isStrictOptionalHttpsUrl(data.watchMoviesUrl, 500)
+        && data.supportEmail is string && data.supportEmail.size() <= 160
+        && data.updatedAt is timestamp
+        && data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128;
+    }
+
+    function isValidAdminRecord(data, adminUid) {
+      return data.keys().hasAll(['uid', 'label', 'createdAt', 'addedBy'])
+        && data.keys().hasOnly(['uid', 'label', 'createdAt', 'addedBy'])
+        && data.uid is string && data.uid == adminUid && isValidId(data.uid)
+        && data.label is string && data.label.size() >= 1 && data.label.size() <= 80
+        && data.createdAt is timestamp
+        && data.addedBy is string && data.addedBy.size() >= 1 && data.addedBy.size() <= 128;
+    }
+
+    // Platform-isolated releases: /applications/android/versions/{versionId} & /applications/windows/versions/{versionId}
+    match /applications/{platform}/versions/{versionId} {
+      allow get: if isValidPlatform(platform) && isValidId(versionId) && (
+        existing().isPublished == true || isAdmin()
+      );
+
+      allow list: if isValidPlatform(platform) && (
+        existing().isPublished == true || isAdmin()
+      );
+
+      allow create: if isAdmin()
+        && isValidPlatform(platform)
+        && isValidId(versionId)
+        && isValidAppVersion(incoming(), platform, versionId)
+        && incoming().authorId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isAdmin()
+        && isValidPlatform(platform)
+        && isValidId(versionId)
+        && isValidAppVersion(incoming(), platform, versionId)
+        && incoming().id == existing().id
+        && incoming().platform == existing().platform
+        && incoming().authorId == existing().authorId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'appName', 'versionNumber', 'downloadUrl', 'logoUrl',
+          'description', 'fileSize', 'releaseNotes',
+          'isLatest', 'isPublished', 'updatedAt'
+        ]);
+
+      allow delete: if isAdmin()
+        && isValidPlatform(platform)
+        && isValidId(versionId);
+    }
+
+    // Public site configuration document (/settings/site)
+    match /settings/{settingId} {
+      allow get: if settingId == 'site';
+      allow list: if false;
+
+      allow create: if isAdmin()
+        && settingId == 'site'
+        && isValidSiteSettings(incoming())
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time;
+
+      allow update: if isAdmin()
+        && settingId == 'site'
+        && isValidSiteSettings(incoming())
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'tagline', 'announcement', 'defaultLogoUrl',
+          'telegramUrl', 'discordUrl', 'youtubeUrl',
+          'websiteUrl', 'watchMoviesUrl', 'supportEmail',
+          'updatedAt', 'updatedBy'
+        ]);
+
+      allow delete: if false;
+    }
+
+    // Administrator registry: only bootstrap admin or existing admins can manage
+    match /admins/{adminUid} {
+      allow get: if isVerified() && (request.auth.uid == adminUid || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isBootstrapAdmin()
+        && isValidId(adminUid)
+        && isValidAdminRecord(incoming(), adminUid)
+        && incoming().addedBy == request.auth.uid
+        && incoming().createdAt == request.time;
+
+      allow update: if false;
+
+      allow delete: if isBootstrapAdmin()
+        && isValidId(adminUid)
+        && adminUid != request.auth.uid;
+    }
+  }
+}

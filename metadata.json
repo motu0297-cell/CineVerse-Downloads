@@ -1,0 +1,6 @@
+{
+  "name": "CineVerse Movies",
+  "description": "Premium dark cinematic download portal and administrative release manager for CineVerse Movies on Android and Windows.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

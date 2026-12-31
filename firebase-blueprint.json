@@ -1,0 +1,197 @@
+{
+  "entities": {
+    "AppVersion": {
+      "title": "AppVersion",
+      "description": "A published or draft software release of CineVerse Movies for either Android or Windows.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "platform": {
+          "type": "string",
+          "enum": ["android", "windows"]
+        },
+        "appName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "versionNumber": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "pattern": "^v?[0-9]+(\\.[0-9]+){0,3}(-[a-zA-Z0-9.\\-]+)?$"
+        },
+        "downloadUrl": {
+          "type": "string",
+          "minLength": 12,
+          "maxLength": 500,
+          "pattern": "^https://([a-zA-Z0-9-]+\\.)*mediafire\\.com/.+$"
+        },
+        "logoUrl": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        },
+        "fileSize": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "releaseNotes": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "isLatest": {
+          "type": "boolean"
+        },
+        "isPublished": {
+          "type": "boolean"
+        },
+        "authorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "platform",
+        "appName",
+        "versionNumber",
+        "downloadUrl",
+        "logoUrl",
+        "description",
+        "fileSize",
+        "releaseNotes",
+        "isLatest",
+        "isPublished",
+        "authorId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SiteSettings": {
+      "title": "SiteSettings",
+      "description": "Public branding and social links configured by administrators.",
+      "type": "object",
+      "properties": {
+        "tagline": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 180
+        },
+        "announcement": {
+          "type": "string",
+          "maxLength": 260
+        },
+        "defaultLogoUrl": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "telegramUrl": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "discordUrl": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "youtubeUrl": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "websiteUrl": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "watchMoviesUrl": {
+          "type": "string",
+          "maxLength": 500,
+          "pattern": "^(|https://[a-zA-Z0-9]([a-zA-Z0-9.-]*[a-zA-Z0-9])?\\.[a-zA-Z]{2,}(:[0-9]{1,5})?([/?#][^\\s]*)?)$"
+        },
+        "supportEmail": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedBy": {
+          "type": "string",
+          "maxLength": 128
+        }
+      },
+      "required": [
+        "tagline",
+        "announcement",
+        "defaultLogoUrl",
+        "telegramUrl",
+        "discordUrl",
+        "youtubeUrl",
+        "websiteUrl",
+        "watchMoviesUrl",
+        "supportEmail",
+        "updatedAt",
+        "updatedBy"
+      ]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Registry of additional administrators granted write access to CineVerse Movies.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "addedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        }
+      },
+      "required": ["uid", "label", "createdAt", "addedBy"]
+    }
+  },
+  "firestore": {
+    "/applications/{platform}/versions/{versionId}": {
+      "schema": { "$ref": "#/entities/AppVersion" },
+      "description": "Platform-isolated software releases for CineVerse Movies (platform is strictly android or windows)."
+    },
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/SiteSettings" },
+      "description": "Publicly readable site configuration document (settingId = site)."
+    },
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Administrator registry for RBAC checks."
+    }
+  }
+}
