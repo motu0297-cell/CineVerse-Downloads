@@ -6,6 +6,7 @@ import {
   isMobileViewport,
   mountNativeBannerScript,
   resolveAdsConfig,
+  type BannerFrameStatus,
 } from '../lib/adLoader';
 import type { AdsterraPlacementMeta } from '../lib/adsterraConfig';
 import type { AdSlotLocation, AdsSettings } from '../types';
@@ -16,27 +17,44 @@ interface BannerFrameProps {
 
 function IsolatedBannerFrame({ meta }: BannerFrameProps) {
   const iframeRef = useRef<HTMLIFrameElement>(null);
-  const [failed, setFailed] = useState(false);
+  const [status, setStatus] = useState<BannerFrameStatus>('loading');
 
   useEffect(() => {
     const el = iframeRef.current;
-    if (!el || failed) return;
-    return enqueueIsolatedBanner(el, meta, () => setFailed(true));
-  }, [meta, failed]);
+    if (!el) return;
+    return enqueueIsolatedBanner(el, meta, (nextStatus) => {
+      setStatus(nextStatus);
+    });
+  }, [meta]);
 
-  if (!meta.width || !meta.height || failed) return null;
+  if (!meta.width || !meta.height || status === 'failed') return null;
+
+  const isFilled = status === 'filled';
 
   return (
-    <div className="flex flex-col items-center gap-1 max-w-full">
-      <span className="text-[10px] uppercase tracking-[0.12em] text-[#a599be]/75 select-none">
-        Advertisement
-      </span>
+    <div
+      className={
+        isFilled
+          ? 'flex flex-col items-center gap-1 max-w-full'
+          : 'relative h-0 w-0 overflow-hidden pointer-events-none'
+      }
+      aria-hidden={!isFilled}
+    >
+      {isFilled && (
+        <span className="text-[10px] uppercase tracking-[0.12em] text-[#a599be]/75 select-none">
+          Advertisement
+        </span>
+      )}
       <div
-        className="max-w-full overflow-x-auto overflow-y-hidden rounded-lg border border-white/[0.08] bg-[#0a0616]/55"
+        className={
+          isFilled
+            ? 'max-w-full overflow-x-auto overflow-y-hidden rounded-lg border border-white/[0.08] bg-transparent'
+            : 'absolute top-0 left-0 opacity-0 pointer-events-none overflow-hidden'
+        }
         style={{
           width: `${meta.width}px`,
           minHeight: `${meta.height}px`,
-          maxWidth: '100%',
+          maxWidth: isFilled ? '100%' : undefined,
         }}
       >
         <iframe
@@ -44,31 +62,99 @@ function IsolatedBannerFrame({ meta }: BannerFrameProps) {
           title={meta.label}
           width={meta.width}
           height={meta.height}
-          loading="lazy"
-          sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox"
-          className="block border-0 max-w-full"
+          referrerPolicy="strict-origin-when-cross-origin"
+          sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox allow-forms allow-top-navigation-by-user-activation"
+          className="block border-0 max-w-full bg-transparent"
         />
       </div>
     </div>
   );
 }
 
+function hasNativeContent(el: HTMLElement | null): boolean {
+  if (!el) return false;
+  if (el.children.length > 0) return true;
+  return (el.textContent ?? '').trim().length > 0;
+}
+
 function NativeBannerBlock({ meta }: { meta: AdsterraPlacementMeta }) {
   const containerRef = useRef<HTMLDivElement>(null);
+  const [status, setStatus] = useState<BannerFrameStatus>('loading');
 
   useEffect(() => {
-    if (!containerRef.current) return;
-    return mountNativeBannerScript(containerRef.current);
-  }, []);
+    const container = containerRef.current;
+    if (!container) return;
 
-  if (!meta.containerId) return null;
+    let observer: MutationObserver | null = null;
+    let emptyTimer: number | null = null;
+
+    const markFilledIfReady = () => {
+      if (hasNativeContent(container)) {
+        if (emptyTimer !== null) {
+          window.clearTimeout(emptyTimer);
+          emptyTimer = null;
+        }
+        setStatus('filled');
+        return true;
+      }
+      return false;
+    };
+
+    if (!markFilledIfReady() && typeof MutationObserver !== 'undefined') {
+      observer = new MutationObserver(() => {
+        if (markFilledIfReady()) {
+          observer?.disconnect();
+        }
+      });
+      observer.observe(container, { childList: true, subtree: true });
+    }
+
+    emptyTimer = window.setTimeout(() => {
+      if (!markFilledIfReady()) {
+        setStatus('failed');
+      }
+    }, 6500);
+
+    const cleanupScript = mountNativeBannerScript(container, () => {
+      if (emptyTimer !== null) {
+        window.clearTimeout(emptyTimer);
+        emptyTimer = null;
+      }
+      setStatus('failed');
+    });
+
+    return () => {
+      observer?.disconnect();
+      if (emptyTimer !== null) window.clearTimeout(emptyTimer);
+      cleanupScript();
+    };
+  }, [meta]);
+
+  if (!meta.containerId || status === 'failed') return null;
+
+  const isFilled = status === 'filled';
 
   return (
-    <div className="w-full flex flex-col items-center gap-1.5">
-      <span className="text-[10px] uppercase tracking-[0.12em] text-[#a599be]/75 select-none">
-        Advertisement
-      </span>
-      <div className="w-full glass-tile rounded-2xl p-3 sm:p-4 overflow-hidden">
+    <div
+      className={
+        isFilled
+          ? 'w-full flex flex-col items-center gap-1.5'
+          : 'w-full h-0 overflow-hidden opacity-0 pointer-events-none'
+      }
+      aria-hidden={!isFilled}
+    >
+      {isFilled && (
+        <span className="text-[10px] uppercase tracking-[0.12em] text-[#a599be]/75 select-none">
+          Advertisement
+        </span>
+      )}
+      <div
+        className={
+          isFilled
+            ? 'w-full glass-tile rounded-2xl p-3 sm:p-4 overflow-hidden'
+            : 'w-full'
+        }
+      >
         <div ref={containerRef} id={meta.containerId} />
       </div>
     </div>
@@ -137,7 +223,7 @@ export function AdSlot({
     <aside
       aria-label="Advertising placement"
       data-ad-location={location}
-      className={`flex flex-col items-center gap-4 ${className}`}
+      className={`flex flex-col items-center gap-4 empty:hidden ${className}`}
     >
       {placements.map((meta) => {
         if (meta.kind === 'native') {

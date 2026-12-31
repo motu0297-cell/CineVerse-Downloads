@@ -299,8 +299,12 @@ export function getActivePlacementsForLocation(
 
 /**
  * Mount Adsterra Native Banner script once inside its container without using innerHTML.
+ * Fires onError if the script fails to load (e.g. HTTP 403, network error, or ad blocker).
  */
-export function mountNativeBannerScript(containerEl: HTMLElement): () => void {
+export function mountNativeBannerScript(
+  containerEl: HTMLElement,
+  onError?: () => void
+): () => void {
   const meta = getPlacementMeta('nativeBanner');
   if (!meta.scriptSrc || !meta.containerId) return () => {};
   const existing = document.querySelector<HTMLScriptElement>(
@@ -308,6 +312,7 @@ export function mountNativeBannerScript(containerEl: HTMLElement): () => void {
   );
   if (existing) return () => {};
 
+  let cancelled = false;
   const script = document.createElement('script');
   script.async = true;
   script.setAttribute('fetchpriority', 'high');
@@ -316,11 +321,12 @@ export function mountNativeBannerScript(containerEl: HTMLElement): () => void {
   script.src = meta.scriptSrc;
   script.onerror = () => {
     console.warn('Adsterra Native Banner script failed to load.');
+    if (!cancelled) onError?.();
   };
   containerEl.parentElement?.insertBefore(script, containerEl);
 
   return () => {
-    // Keep track clean if unmounted by settings toggle
+    cancelled = true;
     const node = document.querySelector<HTMLScriptElement>(
       'script[data-ad-placement="nativeBanner"]'
     );
@@ -328,20 +334,207 @@ export function mountNativeBannerScript(containerEl: HTMLElement): () => void {
   };
 }
 
+export type BannerFrameStatus = 'loading' | 'filled' | 'failed';
+
+export interface BannerStatusMessage {
+  source: 'cv-adsterra-banner';
+  id: AdsterraPlacementId;
+  token: string;
+  status: 'filled' | 'error' | 'empty';
+}
+
+const SAFE_AD_KEY_REGEX = /^[a-zA-Z0-9_-]{8,128}$/;
+
+function escapeForInlineScript(value: string): string {
+  return JSON.stringify(value)
+    .replace(/</g, '\\u003c')
+    .replace(/>/g, '\\u003e')
+    .replace(/\u2028/g, '\\u2028')
+    .replace(/\u2029/g, '\\u2029');
+}
+
+function escapeHtmlAttr(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+function createFrameToken(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return `${Date.now()}-${Math.random().toString(36).slice(2, 12)}`;
+}
+
 /**
- * Load an Adsterra iframe banner inside an isolated child iframe window so the global
- * `atOptions` object NEVER collides with other banner placements. Uses DOM APIs only
- * (zero innerHTML) and executes sequentially via a shared promise queue.
+ * Build a minimal, isolated HTML document for an Adsterra iframe banner using `srcdoc`.
+ * Because `atOptions` and the external Adsterra `<script>` are parsed in document order,
+ * parser-dependent `document.write()` calls execute natively inside the child iframe.
+ * Reports load errors and empty-fill detection back to the parent via `postMessage`
+ * so the iframe does NOT require `allow-same-origin`.
+ */
+export function buildBannerSrcdoc(
+  meta: AdsterraPlacementMeta,
+  token: string
+): string | null {
+  if (
+    !meta.scriptSrc ||
+    !meta.atOptionsKey ||
+    !meta.width ||
+    !meta.height ||
+    !isStrictHttpsUrl(meta.scriptSrc) ||
+    !SAFE_AD_KEY_REGEX.test(meta.atOptionsKey)
+  ) {
+    return null;
+  }
+
+  const width = Math.max(1, Math.floor(meta.width));
+  const height = Math.max(1, Math.floor(meta.height));
+  const idJson = escapeForInlineScript(meta.id);
+  const tokenJson = escapeForInlineScript(token);
+  const keyJson = escapeForInlineScript(meta.atOptionsKey);
+  const safeSrcAttr = escapeHtmlAttr(meta.scriptSrc);
+  const safeIdAttr = escapeHtmlAttr(meta.id);
+
+  return `<!doctype html>
+<html>
+<head>
+<meta charset="utf-8" />
+<meta name="referrer" content="strict-origin-when-cross-origin" />
+<style>html,body{margin:0;padding:0;width:${width}px;height:${height}px;overflow:hidden;background:transparent;}</style>
+</head>
+<body>
+<script>
+(function(){
+  var sent = false;
+  var adId = ${idJson};
+  var adToken = ${tokenJson};
+  var observer = null;
+  var emptyTimer = null;
+
+  function notify(status){
+    if (sent) return;
+    sent = true;
+    if (observer) { try { observer.disconnect(); } catch(e){} }
+    if (emptyTimer) { clearTimeout(emptyTimer); }
+    try {
+      window.parent.postMessage({ source: 'cv-adsterra-banner', id: adId, token: adToken, status: status }, '*');
+    } catch(e){}
+  }
+
+  function hasRenderedCreative(){
+    var body = document.body;
+    if (!body) return false;
+    var els = body.querySelectorAll('iframe,img,a,ins,object,embed,canvas,svg,video,picture,div,span');
+    for (var i = 0; i < els.length; i++) {
+      var el = els[i];
+      var tag = el.tagName ? el.tagName.toLowerCase() : '';
+      if (tag === 'script' || tag === 'style') continue;
+      if (tag === 'iframe' || tag === 'img' || tag === 'object' || tag === 'embed' || tag === 'canvas' || tag === 'video') {
+        var r = el.getBoundingClientRect();
+        if (r.width >= 10 && r.height >= 10) return true;
+        var aw = parseInt(el.getAttribute('width') || '0', 10);
+        var ah = parseInt(el.getAttribute('height') || '0', 10);
+        if (aw >= 10 && ah >= 10) return true;
+      } else {
+        var rect = el.getBoundingClientRect();
+        if (rect.width >= 10 && rect.height >= 10 && (el.children.length > 0 || (el.textContent || '').trim().length > 0)) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  window.__cvAdError = function(){ notify('error'); };
+  window.__cvAdLoad = function(){
+    if (hasRenderedCreative()) { notify('filled'); return; }
+    emptyTimer = setTimeout(function(){
+      notify(hasRenderedCreative() ? 'filled' : 'empty');
+    }, 3500);
+  };
+
+  if (typeof MutationObserver !== 'undefined') {
+    observer = new MutationObserver(function(){
+      if (hasRenderedCreative()) notify('filled');
+    });
+    observer.observe(document.documentElement, { childList: true, subtree: true, attributes: true });
+  }
+
+  window.addEventListener('error', function(ev){
+    if (ev && ev.target && ev.target.tagName === 'SCRIPT') notify('error');
+  }, true);
+
+  setTimeout(function(){
+    if (!sent) notify(hasRenderedCreative() ? 'filled' : 'empty');
+  }, 6000);
+})();
+var atOptions = {
+  key: ${keyJson},
+  format: 'iframe',
+  height: ${height},
+  width: ${width},
+  params: {}
+};
+</script>
+<script type="text/javascript" data-cfasync="false" data-ad-placement="${safeIdAttr}" src="${safeSrcAttr}" onload="window.__cvAdLoad && window.__cvAdLoad()" onerror="window.__cvAdError && window.__cvAdError()"></script>
+</body>
+</html>`;
+}
+
+/**
+ * Load an Adsterra banner inside an isolated `srcdoc` iframe so `atOptions` never
+ * collides across placements and parser-dependent `document.write()` calls work natively.
+ * Uses `postMessage` status notifications (verified by `event.source === iframeEl.contentWindow`
+ * and per-frame token) plus a parent safety timeout so empty or failed banners collapse.
  */
 export function enqueueIsolatedBanner(
   iframeEl: HTMLIFrameElement,
   meta: AdsterraPlacementMeta,
-  onError?: () => void
+  onErrorOrStatus?: ((status: BannerFrameStatus) => void) | (() => void)
 ): () => void {
-  if (!meta.scriptSrc || !meta.atOptionsKey || !meta.width || !meta.height) {
+  const token = createFrameToken();
+  const srcdoc = buildBannerSrcdoc(meta, token);
+  if (!srcdoc) {
+    onErrorOrStatus?.('failed');
     return () => {};
   }
+
   let cancelled = false;
+  let settled = false;
+
+  const notifyStatus = (status: BannerFrameStatus) => {
+    if (cancelled || settled) return;
+    settled = true;
+    onErrorOrStatus?.(status);
+  };
+
+  const safetyTimeout = window.setTimeout(() => {
+    notifyStatus('failed');
+  }, 7500);
+
+  const onMessage = (event: MessageEvent) => {
+    if (cancelled || event.source !== iframeEl.contentWindow) return;
+    const data = event.data as Partial<BannerStatusMessage> | null;
+    if (
+      !data ||
+      data.source !== 'cv-adsterra-banner' ||
+      data.id !== meta.id ||
+      data.token !== token
+    ) {
+      return;
+    }
+    window.clearTimeout(safetyTimeout);
+    if (data.status === 'filled') {
+      notifyStatus('filled');
+    } else {
+      notifyStatus('failed');
+    }
+  };
+
+  window.addEventListener('message', onMessage);
 
   bannerQueue = bannerQueue.then(
     () =>
@@ -351,67 +544,20 @@ export function enqueueIsolatedBanner(
           return;
         }
         try {
-          const iframeWin = iframeEl.contentWindow as
-            | (Window & {
-                atOptions?: {
-                  key: string;
-                  format: 'iframe';
-                  height: number;
-                  width: number;
-                  params: Record<string, never>;
-                };
-              })
-            | null;
-          const iframeDoc = iframeEl.contentDocument;
-          if (!iframeWin || !iframeDoc) {
-            resolve();
-            return;
-          }
-
-          iframeDoc.body.style.margin = '0';
-          iframeDoc.body.style.padding = '0';
-          iframeDoc.body.style.background = 'transparent';
-          iframeDoc.body.style.overflow = 'hidden';
-
-          // Clear previous nodes cleanly using DOM API (no innerHTML)
-          while (iframeDoc.body.firstChild) {
-            iframeDoc.body.removeChild(iframeDoc.body.firstChild);
-          }
-
-          iframeWin.atOptions = {
-            key: meta.atOptionsKey!,
-            format: 'iframe',
-            height: meta.height!,
-            width: meta.width!,
-            params: {},
-          };
-
-          const script = iframeDoc.createElement('script');
-          script.src = meta.scriptSrc!;
-          script.setAttribute('data-cfasync', 'false');
-          script.setAttribute('data-ad-placement', meta.id);
-
-          const timeout = window.setTimeout(() => resolve(), 3500);
-          script.onload = () => {
-            window.clearTimeout(timeout);
-            resolve();
-          };
-          script.onerror = () => {
-            window.clearTimeout(timeout);
-            if (!cancelled) onError?.();
-            resolve();
-          };
-
-          iframeDoc.body.appendChild(script);
+          iframeEl.srcdoc = srcdoc;
         } catch {
-          if (!cancelled) onError?.();
-          resolve();
+          window.clearTimeout(safetyTimeout);
+          notifyStatus('failed');
         }
+        // Small gap so sequential srcdoc assignments don't burst simultaneously
+        window.setTimeout(resolve, 60);
       })
   );
 
   return () => {
     cancelled = true;
+    window.clearTimeout(safetyTimeout);
+    window.removeEventListener('message', onMessage);
   };
 }
 
