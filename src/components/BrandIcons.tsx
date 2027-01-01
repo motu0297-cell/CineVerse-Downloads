@@ -40,6 +40,8 @@ interface AppLogoProps {
   alt: string;
   sizeClass?: string;
   className?: string;
+  loading?: 'eager' | 'lazy';
+  decoding?: 'async' | 'sync' | 'auto';
 }
 
 /**
@@ -52,6 +54,8 @@ export function AppLogo({
   alt,
   sizeClass = 'w-10 h-10',
   className = '',
+  loading = 'lazy',
+  decoding = 'async',
 }: AppLogoProps) {
   const [errored, setErrored] = useState(false);
   const [fallbackErrored, setFallbackErrored] = useState(false);
@@ -76,6 +80,8 @@ export function AppLogo({
       <img
         src={effectiveSrc}
         alt={alt}
+        loading={loading}
+        decoding={decoding}
         referrerPolicy="no-referrer"
         onError={() => {
           if (!errored && src && src !== fallbackSrc) {

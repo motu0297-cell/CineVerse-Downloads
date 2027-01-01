@@ -1,0 +1,18 @@
+{
+  "name": "CineVerse Downloads",
+  "short_name": "CineVerse",
+  "description": "Explore movies and TV shows from around the world on CineVerse Downloads. Official Android and Windows app releases.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#070410",
+  "theme_color": "#070410",
+  "lang": "en",
+  "icons": [
+    {
+      "src": "/assets/aistudio/c68c1afb-863c-4b58-9aa4-1413ea427647_2b88e1f8.webp",
+      "sizes": "512x512",
+      "type": "image/webp",
+      "purpose": "any"
+    }
+  ]
+}

@@ -2,7 +2,7 @@ import type { Timestamp } from 'firebase/firestore';
 
 export type Platform = 'android' | 'windows';
 
-export type PublicView = 'home' | 'android' | 'windows' | 'admin';
+export type PublicView = 'home' | 'android' | 'windows' | 'admin' | 'notFound';
 
 export type AdminTab =
   | 'dashboard'

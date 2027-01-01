@@ -222,16 +222,262 @@ function readFirebaseProjectId(): string | null {
   }
 }
 
+function readFirebaseConfig(): { projectId: string; firestoreDatabaseId: string } | null {
+  try {
+    const configPath = path.resolve(__dirname, 'firebase-applet-config.json');
+    if (!fs.existsSync(configPath)) return null;
+    const parsed = JSON.parse(fs.readFileSync(configPath, 'utf8')) as {
+      projectId?: string;
+      firestoreDatabaseId?: string;
+    };
+    if (!parsed.projectId || !parsed.firestoreDatabaseId) return null;
+    return {
+      projectId: parsed.projectId,
+      firestoreDatabaseId: parsed.firestoreDatabaseId,
+    };
+  } catch {
+    return null;
+  }
+}
+
+const SEO_ORIGIN = 'https://cineversedownloads.vercel.app';
+
+interface ServerSeoMeta {
+  status: number;
+  title: string;
+  description: string;
+  canonical: string;
+  robots: string;
+  xRobotsTag?: string;
+}
+
+function getServerSeoForPath(rawPathname: string): ServerSeoMeta {
+  const normalized = rawPathname.replace(/\/+$/, '').toLowerCase() || '/';
+  if (normalized === '/') {
+    return {
+      status: 200,
+      title: 'CineVerse Downloads – Discover Movies & TV Shows',
+      description:
+        'Explore movies and TV shows from around the world on CineVerse Downloads. Discover popular titles, trending entertainment and detailed movie information.',
+      canonical: `${SEO_ORIGIN}/`,
+      robots: 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1',
+    };
+  }
+  if (normalized === '/android') {
+    return {
+      status: 200,
+      title: 'Android App Downloads (APK) – CineVerse Downloads',
+      description:
+        'Download official CineVerse Android APK releases, view complete version history, release notes, and verified mirrors for phones, tablets, and Android TV.',
+      canonical: `${SEO_ORIGIN}/android`,
+      robots: 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1',
+    };
+  }
+  if (normalized === '/windows') {
+    return {
+      status: 200,
+      title: 'Windows App Downloads (EXE) – CineVerse Downloads',
+      description:
+        'Download official CineVerse Windows 10/11 EXE releases, browse older versions, read release notes, and install CineVerse cleanly on your desktop PC.',
+      canonical: `${SEO_ORIGIN}/windows`,
+      robots: 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1',
+    };
+  }
+  if (normalized === '/admin') {
+    return {
+      status: 200,
+      title: 'Admin Panel – CineVerse Downloads',
+      description: 'Private administrator release manager for CineVerse Downloads.',
+      canonical: `${SEO_ORIGIN}/admin`,
+      robots: 'noindex, nofollow',
+      xRobotsTag: 'noindex, nofollow',
+    };
+  }
+  return {
+    status: 404,
+    title: 'Page Not Found (404) – CineVerse Downloads',
+    description:
+      'The requested page could not be found on CineVerse Downloads. Return to the homepage or browse official Android and Windows downloads.',
+    canonical: `${SEO_ORIGIN}/`,
+    robots: 'noindex, follow',
+    xRobotsTag: 'noindex, follow',
+  };
+}
+
+function escapeHtmlAttr(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+function escapeXml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+}
+
+function injectServerSeoMeta(html: string, seo: ServerSeoMeta): string {
+  const safeTitle = escapeHtmlAttr(seo.title);
+  const safeDesc = escapeHtmlAttr(seo.description);
+  const safeCanonical = escapeHtmlAttr(seo.canonical);
+  const safeRobots = escapeHtmlAttr(seo.robots);
+
+  return html
+    .replace(/<title>[\s\S]*?<\/title>/i, `<title>${safeTitle}</title>`)
+    .replace(
+      /<meta\s+name="description"\s+content="[^"]*"\s*\/?>/i,
+      `<meta name="description" content="${safeDesc}" />`
+    )
+    .replace(
+      /<meta\s+name="robots"\s+content="[^"]*"\s*\/?>/i,
+      `<meta name="robots" content="${safeRobots}" />`
+    )
+    .replace(
+      /<link\s+rel="canonical"\s+href="[^"]*"\s*\/?>/i,
+      `<link rel="canonical" href="${safeCanonical}" />`
+    )
+    .replace(
+      /<meta\s+property="og:title"\s+content="[^"]*"\s*\/?>/i,
+      `<meta property="og:title" content="${safeTitle}" />`
+    )
+    .replace(
+      /<meta\s+property="og:description"\s+content="[^"]*"\s*\/?>/i,
+      `<meta property="og:description" content="${safeDesc}" />`
+    )
+    .replace(
+      /<meta\s+property="og:url"\s+content="[^"]*"\s*\/?>/i,
+      `<meta property="og:url" content="${safeCanonical}" />`
+    )
+    .replace(
+      /<meta\s+name="twitter:title"\s+content="[^"]*"\s*\/?>/i,
+      `<meta name="twitter:title" content="${safeTitle}" />`
+    )
+    .replace(
+      /<meta\s+name="twitter:description"\s+content="[^"]*"\s*\/?>/i,
+      `<meta name="twitter:description" content="${safeDesc}" />`
+    );
+}
+
+async function fetchLatestPublishedDate(platform: 'android' | 'windows'): Promise<string | null> {
+  const cfg = readFirebaseConfig();
+  if (!cfg) return null;
+  try {
+    const endpoint = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+      cfg.projectId
+    )}/databases/${encodeURIComponent(
+      cfg.firestoreDatabaseId
+    )}/documents/applications/${platform}:runQuery`;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 3000);
+    const resp = await fetch(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        structuredQuery: {
+          from: [{ collectionId: 'versions' }],
+          where: {
+            fieldFilter: {
+              field: { fieldPath: 'isPublished' },
+              op: 'EQUAL',
+              value: { booleanValue: true },
+            },
+          },
+          limit: 50,
+        },
+      }),
+      signal: controller.signal,
+    });
+    clearTimeout(timer);
+    if (!resp.ok) return null;
+    const rows = (await resp.json()) as {
+      document?: { updateTime?: string };
+    }[];
+    const timestamps = rows
+      .map((row) => (row.document?.updateTime ? Date.parse(row.document.updateTime) : NaN))
+      .filter((ms) => Number.isFinite(ms));
+    if (timestamps.length === 0) return null;
+    return new Date(Math.max(...timestamps)).toISOString().slice(0, 10);
+  } catch {
+    return null;
+  }
+}
+
+async function buildDynamicSitemapXml(): Promise<string> {
+  const [androidLastmod, windowsLastmod] = await Promise.all([
+    fetchLatestPublishedDate('android'),
+    fetchLatestPublishedDate('windows'),
+  ]);
+  const homeLastmod =
+    [androidLastmod, windowsLastmod].filter(Boolean).sort().pop() ?? null;
+
+  const entries: { loc: string; lastmod: string | null; priority: string }[] = [
+    { loc: `${SEO_ORIGIN}/`, lastmod: homeLastmod, priority: '1.0' },
+    { loc: `${SEO_ORIGIN}/android`, lastmod: androidLastmod, priority: '0.9' },
+    { loc: `${SEO_ORIGIN}/windows`, lastmod: windowsLastmod, priority: '0.9' },
+  ];
+
+  const urlsXml = entries
+    .map(
+      (entry) =>
+        `  <url>\n    <loc>${escapeXml(entry.loc)}</loc>${
+          entry.lastmod ? `\n    <lastmod>${escapeXml(entry.lastmod)}</lastmod>` : ''
+        }\n    <changefreq>weekly</changefreq>\n    <priority>${entry.priority}</priority>\n  </url>`
+    )
+    .join('\n');
+
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urlsXml}\n</urlset>\n`;
+}
+
 async function startServer() {
   const app = express();
   app.set('trust proxy', 1);
   app.use(express.json({ limit: '16kb' }));
 
   // Minimal security headers without blocking iframe preview
-  app.use((_req, res, next) => {
+  app.use((req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    const cleanPath = req.path.replace(/\/+$/, '').toLowerCase();
+    if (cleanPath === '/admin' || cleanPath.startsWith('/admin/')) {
+      res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+    }
     next();
+  });
+
+  // Robots.txt endpoint (always accessible to Googlebot)
+  app.get('/robots.txt', (_req, res) => {
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    const robotsPath = path.resolve(__dirname, 'public', 'robots.txt');
+    if (fs.existsSync(robotsPath)) {
+      res.sendFile(robotsPath);
+      return;
+    }
+    res.send(
+      `User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /admin/\nDisallow: /api/\nDisallow: /*?*\n\nSitemap: ${SEO_ORIGIN}/sitemap.xml\n`
+    );
+  });
+
+  // Dynamic XML sitemap reflecting real public canonical URLs & Firestore release dates
+  app.get('/sitemap.xml', async (_req, res) => {
+    res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    try {
+      const xml = await buildDynamicSitemapXml();
+      res.send(xml);
+    } catch {
+      const fallbackPath = path.resolve(__dirname, 'public', 'sitemap.xml');
+      if (fs.existsSync(fallbackPath)) {
+        res.sendFile(fallbackPath);
+      } else {
+        res.status(500).send('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"></urlset>');
+      }
+    }
   });
 
   // Health & Firebase metadata endpoint (no secrets exposed)
@@ -430,9 +676,24 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const distDir = path.resolve(__dirname, 'dist');
-    app.use(express.static(distDir));
-    app.get('*', (_req, res) => {
-      res.sendFile(path.join(distDir, 'index.html'));
+    const indexHtmlPath = path.join(distDir, 'index.html');
+    const baseIndexHtml = fs.existsSync(indexHtmlPath)
+      ? fs.readFileSync(indexHtmlPath, 'utf8')
+      : '';
+    app.use(express.static(distDir, { index: false }));
+    app.get('*', (req, res) => {
+      const seo = getServerSeoForPath(req.path);
+      if (seo.xRobotsTag) {
+        res.setHeader('X-Robots-Tag', seo.xRobotsTag);
+      }
+      if (!baseIndexHtml) {
+        res.status(seo.status).sendFile(indexHtmlPath);
+        return;
+      }
+      res
+        .status(seo.status)
+        .setHeader('Content-Type', 'text/html; charset=utf-8')
+        .send(injectServerSeoMeta(baseIndexHtml, seo));
     });
   }
 

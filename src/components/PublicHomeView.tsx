@@ -64,9 +64,13 @@ function PlatformHistoryCard({
     <div className="glass-platform-card rounded-2xl p-5 sm:p-6 flex flex-col">
       {/* Platform Card Header */}
       <div className="flex items-start justify-between gap-3 pb-4">
-        <button
-          type="button"
-          onClick={onOpenPlatform}
+        <a
+          href={`/${platform}`}
+          onClick={(e) => {
+            if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+            e.preventDefault();
+            onOpenPlatform();
+          }}
           className="flex items-center gap-3.5 text-left group cursor-pointer"
         >
           <div className="w-11 h-11 sm:w-12 sm:h-12 flex items-center justify-center shrink-0">
@@ -86,7 +90,7 @@ function PlatformHistoryCard({
                 : 'Run on your PC with ease.'}
             </p>
           </div>
-        </button>
+        </a>
 
         <span
           className={`shrink-0 px-3 py-1 rounded-full text-[11px] sm:text-xs font-semibold text-white ${
@@ -365,7 +369,11 @@ export function PublicHomeView({
               />
               <img
                 src={defaultLogoUrl}
-                alt="Official CineVerse Movies Logo"
+                alt="CineVerse Downloads official app logo"
+                width={420}
+                height={420}
+                fetchPriority="high"
+                decoding="async"
                 referrerPolicy="no-referrer"
                 className="relative w-full h-full object-contain select-none hero-logo-blend drop-shadow-[0_14px_38px_rgba(147,51,234,0.38)]"
               />
@@ -438,6 +446,73 @@ export function PublicHomeView({
         adsSettingsResolved={adsSettingsResolved}
         className="mt-6"
       />
+
+      {/* Indexable Editorial Overview (matching glassmorphism aesthetic) */}
+      <section
+        aria-labelledby="about-cineverse-heading"
+        className="mt-6 sm:mt-8 glass-panel rounded-3xl p-5 sm:p-7"
+      >
+        <div className="max-w-3xl">
+          <h2
+            id="about-cineverse-heading"
+            className="font-display text-lg sm:text-xl font-bold text-white tracking-[-0.015em]"
+          >
+            About <span className="italic text-purple-accent pr-1">CineVerse Downloads</span>
+          </h2>
+          <p className="mt-2 text-xs sm:text-[14px] leading-relaxed text-[#d3cae6]">
+            CineVerse Downloads is the official release hub for discovering movies and TV shows across Android and Windows devices. Browse verified APK and EXE downloads, compare release notes across current and older versions, and quickly access the latest build for your phone, tablet, Android TV, or desktop PC.
+          </p>
+        </div>
+
+        <div className="mt-5 grid grid-cols-1 md:grid-cols-3 gap-4 text-xs sm:text-[13px] leading-relaxed text-[#c7bddb]">
+          <div className="glass-tile rounded-2xl p-4">
+            <h3 className="font-display text-sm font-semibold text-white">
+              Discover Movies &amp; TV Shows
+            </h3>
+            <p className="mt-1.5">
+              Stay connected to popular entertainment and web series from around the world in a single fast, clean interface designed for every screen size.
+            </p>
+          </div>
+          <div className="glass-tile rounded-2xl p-4">
+            <h3 className="font-display text-sm font-semibold text-white">
+              <a
+                href="/android"
+                onClick={(e) => {
+                  if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                  e.preventDefault();
+                  onNavigate('android');
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
+                className="hover:text-purple-200 transition-colors"
+              >
+                Android App (APK)
+              </a>
+            </h3>
+            <p className="mt-1.5">
+              Dedicated Android 8.0+ builds with full version history, file sizes, and changelog notes so you can install the release that fits your device best.
+            </p>
+          </div>
+          <div className="glass-tile rounded-2xl p-4">
+            <h3 className="font-display text-sm font-semibold text-white">
+              <a
+                href="/windows"
+                onClick={(e) => {
+                  if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                  e.preventDefault();
+                  onNavigate('windows');
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
+                className="hover:text-purple-200 transition-colors"
+              >
+                Windows App (EXE)
+              </a>
+            </h3>
+            <p className="mt-1.5">
+              Official Windows 10 and 11 installers with organized version archives and straightforward access to the newest desktop updates.
+            </p>
+          </div>
+        </div>
+      </section>
     </div>
   );
 }

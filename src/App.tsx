@@ -7,6 +7,7 @@ import { PlatformView } from './components/PlatformView';
 import { PublicFooter } from './components/PublicFooter';
 import { InfoModal, type PublicModalType } from './components/InfoModal';
 import { AdSlot } from './components/AdSlot';
+import { NotFoundView } from './components/NotFoundView';
 import { AdminLogin } from './components/admin/AdminLogin';
 import { AdminDashboard } from './components/admin/AdminDashboard';
 import { auth, testFirestoreConnection } from './lib/firebase';
@@ -22,6 +23,7 @@ import {
   subscribeSiteSettings,
 } from './lib/versionsService';
 import { syncAdsWithSettings } from './lib/adLoader';
+import { applyRouteSeo } from './lib/seo';
 import {
   BOOTSTRAP_ADMIN_EMAIL,
   DEFAULT_LOGO_ASSET,
@@ -31,12 +33,30 @@ import {
   type SiteSettings,
 } from './types';
 
+function normalizePath(rawPath: string): string {
+  const cleaned = rawPath.replace(/\/+$/, '').toLowerCase();
+  return cleaned || '/';
+}
+
 function readInitialView(): PublicView {
+  // Support legacy hash routes (#android, #windows, #admin)
   const hash = window.location.hash.replace(/^#\/?/, '').toLowerCase();
   if (hash === 'android' || hash === 'windows' || hash === 'admin') {
     return hash;
   }
-  return 'home';
+  const path = normalizePath(window.location.pathname);
+  if (path === '/') return 'home';
+  if (path === '/android') return 'android';
+  if (path === '/windows') return 'windows';
+  if (path === '/admin') return 'admin';
+  return 'notFound';
+}
+
+function viewToPath(next: PublicView): string {
+  if (next === 'android') return '/android';
+  if (next === 'windows') return '/windows';
+  if (next === 'admin') return '/admin';
+  return '/';
 }
 
 function CineVerseApp() {
@@ -60,9 +80,9 @@ function CineVerseApp() {
 
   const navigate = (next: PublicView) => {
     setView(next);
-    const nextHash = next === 'home' ? '' : `#${next}`;
-    if (window.location.hash !== nextHash) {
-      window.history.pushState(null, '', nextHash || window.location.pathname);
+    const nextPath = viewToPath(next);
+    if (window.location.pathname !== nextPath || window.location.hash) {
+      window.history.pushState(null, '', nextPath);
     }
   };
 
@@ -175,17 +195,36 @@ function CineVerseApp() {
     };
   }, []);
 
+  // Upgrade legacy hash URLs cleanly to canonical path URLs on first mount
+  useEffect(() => {
+    const hash = window.location.hash.replace(/^#\/?/, '').toLowerCase();
+    if (hash === 'android' || hash === 'windows' || hash === 'admin') {
+      window.history.replaceState(null, '', `/${hash}`);
+    }
+  }, []);
+
   // Wait for Firestore /settings/ads resolution before evaluating ad script loading
   // so turning OFF Monetag or Master Ads prevents loading on subsequent page loads.
   useEffect(() => {
     if (!adsSettingsResolved) return;
-    syncAdsWithSettings(adsSettings, { isAdminRoute: view === 'admin' });
+    syncAdsWithSettings(adsSettings, {
+      isAdminRoute: view === 'admin' || view === 'notFound',
+    });
   }, [adsSettings, adsSettingsResolved, view]);
 
   // Keep the uploaded official CineVerse Movies logo as default globally unless admin sets an https:// override
   const savedLogo = settings?.defaultLogoUrl?.trim();
   const defaultLogoUrl =
     savedLogo && !savedLogo.includes('cineverse_logo_') ? savedLogo : DEFAULT_LOGO_ASSET;
+
+  // Keep document title, meta description, canonical URL, Open Graph, Twitter Card & JSON-LD synced
+  useEffect(() => {
+    applyRouteSeo(view, {
+      androidVersions,
+      windowsVersions,
+      logoUrl: defaultLogoUrl,
+    });
+  }, [view, androidVersions, windowsVersions, defaultLogoUrl]);
 
   const isAdminAuthenticated = Boolean(
     authStatus?.authenticated || isAuthorizedFirebaseAdmin
@@ -261,6 +300,7 @@ function CineVerseApp() {
                 location="header"
                 adsSettings={adsSettings}
                 adsSettingsResolved={adsSettingsResolved}
+                isAdminRoute={view === 'notFound'}
                 className="max-w-7xl mx-auto px-4 sm:px-6 pt-4"
               />
 
@@ -314,6 +354,10 @@ function CineVerseApp() {
                       onNavigate={navigate}
                     />
                   )}
+
+                  {view === 'notFound' && (
+                    <NotFoundView onNavigate={navigate} />
+                  )}
                 </div>
 
                 {/* Desktop sidebar slot (xl+ only, zero footprint when no sidebar ad enabled) */}
@@ -321,6 +365,7 @@ function CineVerseApp() {
                   location="sidebar"
                   adsSettings={adsSettings}
                   adsSettingsResolved={adsSettingsResolved}
+                  isAdminRoute={view === 'notFound'}
                   className="hidden xl:flex shrink-0 pr-5 pt-10 sticky top-24 self-start"
                 />
               </div>
@@ -329,6 +374,7 @@ function CineVerseApp() {
                 location="mobile"
                 adsSettings={adsSettings}
                 adsSettingsResolved={adsSettingsResolved}
+                isAdminRoute={view === 'notFound'}
                 className="md:hidden px-4 pb-5"
               />
 
@@ -336,6 +382,7 @@ function CineVerseApp() {
                 location="footer"
                 adsSettings={adsSettings}
                 adsSettingsResolved={adsSettingsResolved}
+                isAdminRoute={view === 'notFound'}
                 className="max-w-7xl mx-auto px-4 sm:px-6 pb-6"
               />
             </main>

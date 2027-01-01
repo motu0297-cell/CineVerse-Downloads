@@ -80,9 +80,10 @@ export function PublicHeader({
         >
           <AppLogo
             src={defaultLogoUrl}
-            alt="CineVerse Movies"
+            alt="CineVerse Downloads"
             sizeClass="w-9 h-9 sm:w-10 sm:h-10"
             className="rounded-xl border-purple-400/30"
+            loading="eager"
           />
           <div className="leading-none">
             <p className="font-display text-[15px] sm:text-[17px] font-extrabold italic tracking-[0.02em] text-white">
