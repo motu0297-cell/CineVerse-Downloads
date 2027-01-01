@@ -27,6 +27,13 @@
       ]
     },
     {
+      "source": "/google8a4aedbe5c003351.html",
+      "headers": [
+        { "key": "Content-Type", "value": "text/html; charset=utf-8" },
+        { "key": "Cache-Control", "value": "public, max-age=3600" }
+      ]
+    },
+    {
       "source": "/(.*)",
       "headers": [
         { "key": "X-Content-Type-Options", "value": "nosniff" },
@@ -35,10 +42,11 @@
     }
   ],
   "rewrites": [
+    { "source": "/google8a4aedbe5c003351.html", "destination": "/google8a4aedbe5c003351.html" },
     { "source": "/robots.txt", "destination": "/robots.txt" },
     { "source": "/sitemap.xml", "destination": "/sitemap.xml" },
     { "source": "/site.webmanifest", "destination": "/site.webmanifest" },
     { "source": "/assets/(.*)", "destination": "/assets/$1" },
-    { "source": "/((?!assets/|robots\\.txt$|sitemap\\.xml$|site\\.webmanifest$).*)", "destination": "/index.html" }
+    { "source": "/((?!assets/|google8a4aedbe5c003351\\.html$|robots\\.txt$|sitemap\\.xml$|site\\.webmanifest$).*)", "destination": "/index.html" }
   ]
 }
